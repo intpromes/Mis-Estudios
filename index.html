@@ -136,7 +136,8 @@ pre{white-space:pre-wrap;font-size:11px;background:#f3f4f6;padding:8px;border-ra
         <label class="btn sec" style="margin:0">Importar respaldo<input type="file" id="bkIn" accept=".json,application/json" hidden></label>
       </div>
     </div>
-    <div class="card mut">Mis Estudios v1.0 · Esta app no da diagnósticos; comenta tus resultados con tu médico.</div>
+    <div class="card"><h2 style="margin-top:0">Contraseñas de PDF</h2><p class="mut">Las contraseñas de tus PDFs se guardan en este teléfono para no pedírtelas cada vez.</p><button class="sec" id="btnOlvidar">Olvidar contraseñas guardadas</button></div>
+    <div class="card mut">Mis Estudios v1.1 · Esta app no da diagnósticos; comenta tus resultados con tu médico.</div>
   </section>
 </main>
 
@@ -215,7 +216,8 @@ const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(
 
 async function pdfALineas(file){
   pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  const pdf = await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;
+  const buf = await file.arrayBuffer();
+  const pdf = await abrirConClave(buf);
   const lineas=[];
   for(let p=1;p<=pdf.numPages;p++){
     const page=await pdf.getPage(p);
@@ -229,6 +231,21 @@ async function pdfALineas(file){
     }
   }
   return lineas.map(l=>l.items.sort((a,b)=>a.x-b.x).map(i=>i.s.trim()).join(' ').replace(/\s+/g,' ').trim());
+}
+
+// Abre el PDF; si tiene contraseña prueba las guardadas y luego la pide
+function clavesGuardadas(){try{return JSON.parse(localStorage.getItem('clavesPdf')||'[]');}catch(e){return[];}}
+function guardarClave(c){try{const l=clavesGuardadas().filter(x=>x!==c);l.unshift(c);localStorage.setItem('clavesPdf',JSON.stringify(l.slice(0,10)));}catch(e){}}
+async function abrirConClave(buf){
+  const intentar=pw=>pdfjsLib.getDocument({data:new Uint8Array(buf.slice(0)),password:pw}).promise;
+  try{return await intentar(undefined);}catch(e){if(e.name!=='PasswordException')throw e;}
+  for(const c of clavesGuardadas()){try{return await intentar(c);}catch(e){if(e.name!=='PasswordException')throw e;}}
+  let msg='Este PDF tiene contraseña. Escríbela:';
+  for(;;){
+    const c=prompt(msg); if(c===null) throw new Error('cancelado');
+    try{const pdf=await intentar(c);guardarClave(c);return pdf;}
+    catch(e){if(e.name!=='PasswordException')throw e;msg='Contraseña incorrecta. Intenta de nuevo:';}
+  }
 }
 
 // Convierte "1,25" "250,000" "7.500" "<0.5" a número
@@ -451,7 +468,7 @@ $('pdfIn').onchange=async e=>{
     const lineas=await pdfALineas(f); const r=interpretar(lineas);
     if(!lineas.length) toast('El PDF parece ser una imagen escaneada; captura los valores a mano');
     abrirModal({valores:r.valores,fecha:r.fecha,lab:r.lab,pdf:f,nombreArchivo:f.name,texto:lineas.join('\n')});
-  }catch(err){console.error(err);toast('No se pudo leer el PDF');abrirModal({valores:{},pdf:f,nombreArchivo:f.name,texto:''});}
+  }catch(err){console.error(err);if(err.message==='cancelado'){toast('Importación cancelada');return;}toast('No se pudo leer el PDF');abrirModal({valores:{},pdf:f,nombreArchivo:f.name,texto:''});}
 };
 $('btnManual').onclick=()=>abrirModal({valores:{glucosa:null,colesterol:null,hdl:null,ldl:null,trigliceridos:null}});
 $('listaEstudios').onclick=async e=>{
@@ -509,6 +526,8 @@ $('bkIn').onchange=async e=>{
     await cargar();toast('Respaldo importado');
   }catch(err){toast('Archivo de respaldo no válido');}
 };
+
+$('btnOlvidar').onclick=()=>{try{localStorage.removeItem('clavesPdf');}catch(e){}toast('Contraseñas olvidadas');};
 
 /* ================= Inicio ================= */
 async function cargar(){
