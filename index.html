@@ -80,7 +80,7 @@ pre{white-space:pre-wrap;font-size:11px;background:#f3f4f6;padding:8px;border-ra
     <div class="card" style="margin-bottom:12px"><div class="mut">Peso</div><div class="big" id="rPeso">—</div><div class="mut" id="rPesoD"></div></div>
     <h2>Últimos resultados de laboratorio</h2>
     <div class="grid" id="rLabs"></div>
-    <p class="mut">Los rangos son de referencia general para adultos; tu laboratorio y tu médico pueden usar otros.</p>
+    <p class="mut">Se usan los rangos de tu laboratorio cuando vienen en el PDF; si no, rangos generales para adultos. Comenta tus resultados con tu médico.</p>
   </section>
 
   <!-- ESTUDIOS -->
@@ -143,7 +143,7 @@ pre{white-space:pre-wrap;font-size:11px;background:#f3f4f6;padding:8px;border-ra
       </div>
     </div>
     <div class="card"><h2 style="margin-top:0">Contraseñas de PDF</h2><p class="mut">Las contraseñas de tus PDFs se guardan en este teléfono para no pedírtelas cada vez.</p><button class="sec" id="btnOlvidar">Olvidar contraseñas guardadas</button></div>
-    <div class="card mut">Mis Estudios v1.3 · Esta app no da diagnósticos; comenta tus resultados con tu médico.</div>
+    <div class="card mut">Mis Estudios v1.4 · Esta app no da diagnósticos; comenta tus resultados con tu médico.</div>
   </section>
 </main>
 
@@ -164,7 +164,7 @@ pre{white-space:pre-wrap;font-size:11px;background:#f3f4f6;padding:8px;border-ra
       <label>Fecha del estudio<input type="date" id="mFecha"></label>
       <label>Laboratorio<input id="mLab" placeholder="opcional"></label>
     </div>
-    <table><thead><tr><th>Estudio</th><th style="width:30%">Valor</th><th>Unidad</th><th></th></tr></thead><tbody id="mFilas"></tbody></table>
+    <table><thead><tr><th>Estudio</th><th style="width:36%">Valor</th><th style="width:44px"></th></tr></thead><tbody id="mFilas"></tbody></table>
     <div class="row" style="margin:10px 0">
       <select id="mAdd"></select><button class="sec sm" id="mAddBtn" style="flex:0 0 auto">Agregar</button>
     </div>
@@ -202,7 +202,7 @@ const ANALITOS = [
   {k:'creatinina', n:'Creatinina', u:'mg/dL', min:0.6, max:1.3,
    inc:/\bcreatinina\b/, exc:/(depuracion|orina|urinaria|cinasa|kinasa)/},
   {k:'urea', n:'Urea', u:'mg/dL', min:15, max:45, inc:/\burea\b/, exc:/nitrogeno/},
-  {k:'bun', n:'Nitrógeno ureico (BUN)', u:'mg/dL', min:7, max:20, inc:/(nitrogeno\s+ureico|\bbun\b)/},
+  {k:'bun', n:'Nitrógeno ureico (BUN)', u:'mg/dL', min:7, max:20, inc:/(nitrogeno\s+ureico|nitrogeno\s+de\s+urea|\bbun\b)/},
   {k:'ast', n:'TGO / AST', u:'U/L', max:40, inc:/(\btgo\b|\bast\b|aspartato)/},
   {k:'alt', n:'TGP / ALT', u:'U/L', max:41, inc:/(\btgp\b|\balt\b|alanina)/},
   {k:'ggt', n:'GGT', u:'U/L', max:60, inc:/(\bggt\b|gamma\s*glutamil)/},
@@ -265,28 +265,79 @@ function aNumero(tok){
 }
 const NUM=/(?:^|[\s:=*(])([<>≤≥]?\s?\d{1,3}(?:[.,]\d{3})+(?![\d.,])|[<>≤≥]?\s?\d+(?:[.,]\d+)?)/;
 
-function primerNumero(txt){
-  // quita rangos tipo "70 - 100" solo si aparecen antes de cualquier número suelto no es posible; tomamos el primer número
-  const m=txt.match(NUM); return m?aNumero(m[1]):null;
+// ---------- Lector genérico: guarda todos los valores del PDF ----------
+const NUMS='-?\\d+(?:[.,]\\d+)?';
+const num=t=>aNumero(t);
+const STOP=/^(factura|sucursal|medico|paciente|edad|sexo|nacimiento|muestra|metodo|examen|bajo intervalo|tabla|criterios|verificar|direccion|ced\b|por favor|en el intervalo|diferente|garantia|para los|los resultados|laboratorio|folio|fecha|impresion|expediente|estatus|observaciones|nota\b|interpretacion)/;
+function saltable(n){return !n.trim()||STOP.test(n)||/centro de proceso|intervalo de referencia|^\d+\s*\/\s*\d+$|^pagina\b/.test(n);}
+const RE_VALOR=/^(?:[a-z][a-z .()]{0,35}:\s*)?(?:(?:menor|mayor)(?: o igual)?(?: a| de| que)?\s*)?(?:[<>]=?|≤|≥)?\s*-?\d/;
+const RE_UNIDAD=/^\s*(%|10\^|x\s?10|\/|[<>≤≥]|-?\d|[munpµμ]?(g|l|ui|u|eq|mol|osm|iu)\b|[a-zµμ]{1,5}\/)/i;
+function esNombre(l,n){
+  if(saltable(n)||RE_VALOR.test(n))return false;
+  if(!/[a-z]/.test(n)||l.length>80||l.split(/\s+/).length>12||/[:.]\s*$/.test(l))return false;
+  return true;
 }
-
+function limpiaU(u){u=(u||'').replace(/^[\s:;,.]+|[\s:;,.]+$/g,'');return u.length>20?'':u;}
+function parseValorLinea(t){
+  let s=t.trim().replace(/^[A-Za-zÁÉÍÓÚáéíóúÑñ .()]{1,40}:\s*/,''),m;const r={};
+  if((m=s.match(new RegExp('^('+NUMS+')\\s*-\\s*('+NUMS+')\\s*(.*)$')))){r.min=num(m[1]);r.max=num(m[2]);s=m[3];}
+  else if((m=s.match(new RegExp('^(?:(menor|mayor)(?: o igual)?(?: a| de| que)?|(<=?|>=?|≤|≥))\\s*('+NUMS+')\\s*(.*)$','i')))){
+    const menor=m[1]?/menor/i.test(m[1]):/[<≤]/.test(m[2]); if(menor)r.max=num(m[3]);else r.min=num(m[3]); s=m[4];}
+  else if((m=s.match(new RegExp('^('+NUMS+')(?=\\s|$)\\s*(.*)$')))){ // valor primero: "104 mg/dL 70 - 99"
+    r.v=num(m[1]);s=m[2];
+    const m2=s.match(new RegExp('^(.*?)\\s*('+NUMS+')\\s*-\\s*('+NUMS+')'));
+    if(m2){r.u=m2[1];r.min=num(m2[2]);r.max=num(m2[3]);}else r.u=s.split(/\s+/)[0]||'';
+    return r;
+  } else return null;
+  const m3=s.match(new RegExp('^(.*?)\\s*('+NUMS+')\\s*$'));   // rango primero: "... unidad valor"
+  if(m3){r.u=m3[1];r.v=num(m3[2]);}else r.u=s;
+  return r;
+}
+function parseLineaA(l){ // "Glucosa 104 mg/dL 70 - 99" en un solo renglón
+  const m=l.match(/^([A-ZÁÉÍÓÚÑ%][^:]{0,48}?)\s+([<>≤≥]=?\s?)?(\d{1,3}(?:,\d{3})+|\d+(?:[.,]\d+)?)(?=\s|$)(.*)$/);
+  if(!m||m[1].split(/\s+/).length>8)return null;
+  const resto=m[4].replace(/^[\s.,;]+/,'');
+  if(!resto||!RE_UNIDAD.test(resto))return null;
+  const r={nombre:m[1],v:num(m[3])};let m2;
+  if((m2=resto.match(new RegExp('^(.*?)\\s*('+NUMS+')\\s*-\\s*('+NUMS+')')))){r.u=m2[1];r.min=num(m2[2]);r.max=num(m2[3]);}
+  else if((m2=resto.match(new RegExp('^(.*?)\\s*(<=?|>=?|≤|≥)\\s*('+NUMS+')')))){r.u=m2[1];if(/[<≤]/.test(m2[2]))r.max=num(m2[3]);else r.min=num(m2[3]);}
+  else r.u=resto.split(/\s+/)[0];
+  return r;
+}
+function bonito(nm){
+  if(nm!==nm.toUpperCase())return nm;
+  return nm.toLowerCase().replace(/^[^a-záéíóúñ]*[a-záéíóúñ]/,c=>c.toUpperCase()).replace(/\(([^)]+)\)/g,(x,y)=>'('+y.toUpperCase()+')');
+}
+function claveDe(nombre){
+  const n=norm(nombre);
+  if(!/\/|relacion|indice|cociente|estimacion|promedio|sdldl|particulas|absolut|capacidad/.test(n))
+    for(const a of ANALITOS) if(a.inc.test(n)&&!(a.exc&&a.exc.test(n))) return a.k;
+  return 'x_'+n.replace(/%/g,'pct').replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,48);
+}
 function interpretar(lineas){
-  const N=lineas.map(norm), usadas=new Set(), res={};
-  for(const a of ANALITOS){
-    for(let i=0;i<N.length;i++){
-      if(usadas.has(i)) continue;
-      const l=N[i], m=l.match(a.inc);
-      if(!m || (a.exc && a.exc.test(l))) continue;
-      let resto=l.slice(m.index+m[0].length)
-        .replace(/25\s*-?\s*oh|\b\d+\s*(er|ra|a)\.?\s+generacion|\bb\s*-?\s*12\b|hb\s*a\s*1\s*c|\ba1c\b|\bt[34]\b/g,' ');
-      let v=primerNumero(resto);
-      if(v===null && i+1<N.length && /^[<>]?\s?\d/.test(N[i+1])) { v=primerNumero(' '+N[i+1]); }
-      if(v===null) continue;
-      if((a.k==='plaquetas'||a.k==='leucocitos') && v>=1000) v=+(v/1000).toFixed(1); // 250,000/µL → 250 miles/µL
-      res[a.k]=v; usadas.add(i); break;
+  const N=lineas.map(norm),valores={},meta={};
+  const agregar=(nombre,r)=>{
+    if(!r||r.v==null||!isFinite(r.v))return;
+    const nm=nombre.replace(/\s+/g,' ').trim(),k=claveDe(nm); if(k in valores)return;
+    let v=r.v,mn=r.min??null,mx=r.max??null,u=limpiaU(r.u);
+    if((k==='plaquetas'||k==='leucocitos')&&v>=1000){v=+(v/1000).toFixed(1);if(mn!=null)mn/=1000;if(mx!=null)mx/=1000;u='miles/µL';}
+    valores[k]=v; meta[k]={n:bonito(nm),u,min:mn,max:mx};
+  };
+  for(let i=0;i<lineas.length;i++){
+    const l=lineas[i],n=N[i]; if(saltable(n))continue;
+    if(esNombre(l,n)){
+      let j=i+1,c=0; while(j<lineas.length&&c<6&&saltable(N[j])){j++;c++;}
+      if(j<lineas.length&&RE_VALOR.test(N[j])){
+        const r=parseValorLinea(lineas[j]);
+        if(r&&r.v!=null&&r.min==null&&r.max==null){ // valor solo: busca "Óptimo/Normal: < 100 mg/dL" debajo
+          for(let k=j+1;k<Math.min(j+5,lineas.length);k++) {if(/^(optimo|normal|deseable|referencia)\b/.test(N[k])){const q=parseValorLinea(lineas[k]);if(q){r.min=q.min;r.max=q.max;if(!r.u)r.u=q.u;}break;} if(!RE_VALOR.test(N[k]))break;}
+        }
+        agregar(l,r); i=j; continue;
+      }
     }
+    const a=parseLineaA(l); if(a) agregar(a.nombre,a);
   }
-  return {valores:res, fecha:detectarFecha(N), lab:detectarLab(N)};
+  return {valores,meta,fecha:detectarFecha(N),lab:detectarLab(N)};
 }
 
 const MESES={ene:1,enero:1,feb:2,febrero:2,mar:3,marzo:3,abr:4,abril:4,may:5,mayo:5,jun:6,junio:6,jul:7,julio:7,ago:8,agosto:8,sep:9,sept:9,septiembre:9,setiembre:9,oct:10,octubre:10,nov:11,noviembre:11,dic:12,diciembre:12};
@@ -309,8 +360,8 @@ function detectarFecha(N){
   return null;
 }
 function detectarLab(N){
-  const conocidos=[['chopo','Chopo'],['salud digna','Salud Digna'],['olab','Olab'],['jenner','Jenner'],['azteca','Laboratorio Azteca'],['carpermor','Carpermor'],['medica sur','Médica Sur'],['star medica','Star Médica'],['angeles','Hospital Ángeles'],['quest','Quest'],['biomedica','Biomédica'],['polanco','Laboratorio Polanco'],['imss','IMSS'],['issste','ISSSTE']];
-  const t=N.slice(0,40).join(' ');
+  const conocidos=[['chopo','Chopo'],['salud digna','Salud Digna'],['olab','Olab'],['jenner','Jenner'],['azteca','Laboratorio Azteca'],['carpermor','Carpermor'],['medica sur','Médica Sur'],['star medica','Star Médica'],['angeles','Hospital Ángeles'],['quest','Quest'],['biomedica','Biomédica'],['medico polanco','Laboratorio Médico Polanco'],['polanco','Laboratorio Polanco'],['imss','IMSS'],['issste','ISSSTE']];
+  const t=N.join(' ');
   for(const [k,v] of conocidos) if(t.includes(k)) return v;
   return '';
 }
@@ -339,17 +390,26 @@ const misEstudios=()=>S.estudios.filter(e=>e.perfil===S.perfil).sort((a,b)=>b.fe
 const misSignos=()=>S.signos.filter(e=>e.perfil===S.perfil).sort((a,b)=>b.fecha.localeCompare(a.fecha));
 const perfilAct=()=>S.perfiles.find(p=>p.id===S.perfil);
 
+// Datos para mostrar un valor: nombre, unidad y rango (el del PDF si viene; si no, el general)
+function info(k,m){
+  const a=AMAP[k]||{};m=m||{};const pdf=m.min!=null||m.max!=null;
+  const r={n:a.n||m.n||k,u:m.u||a.u||'',min:pdf?m.min:a.min,max:pdf?m.max:a.max,warn:pdf?undefined:a.warn};
+  if(k==='hdl')r.max=undefined; // HDL alto no es problema
+  return r;
+}
 function estado(a,v){
   if(v==null||!a) return '';
-  if(a.min!=null && v<a.min) return 'warn';
-  if(a.max!=null && v>a.max) return (a.warn!=null && v<=a.warn)?'warn':'bad';
+  if(a.min!=null && v<a.min) return v<a.min*0.8?'bad':'warn';
+  if(a.max!=null && v>a.max) return a.warn!=null?(v<=a.warn?'warn':'bad'):(v>a.max*1.2?'bad':'warn');
   return 'ok';
 }
 function etiquetaEstado(a,v){const s=estado(a,v);if(!s)return'';const t=s==='ok'?'En rango':(a.min!=null&&v<a.min)?'Bajo':'Alto';return `<span class="tag ${s}">${t}</span>`;}
 function imc(peso,est){if(!peso||!est)return null;const m=est/100;return peso/(m*m);}
 function imcCat(v){if(v==null)return['',''];if(v<18.5)return['Bajo peso','warn'];if(v<25)return['Normal','ok'];if(v<30)return['Sobrepeso','warn'];return['Obesidad','bad'];}
 function paCat(s,d){if(!s||!d)return['',''];if(s>=140||d>=90)return['Hipertensión 2','bad'];if(s>=130||d>=80)return['Hipertensión 1','warn'];if(s>=120)return['Elevada','warn'];return['Normal','ok'];}
-function refTexto(a){if(!a)return'';if(a.min!=null&&a.max!=null)return`${a.min}–${a.max} ${a.u}`;if(a.min!=null)return`≥ ${a.min} ${a.u}`;if(a.max!=null)return`≤ ${a.max} ${a.u}`;return'';}
+function refTexto(a){if(!a)return'';if(a.min!=null&&a.max!=null)return`${fmtN(a.min)}–${fmtN(a.max)} ${a.u}`;if(a.min!=null)return`≥ ${fmtN(a.min)} ${a.u}`;if(a.max!=null)return`≤ ${fmtN(a.max)} ${a.u}`;return'';}
+// Último nombre/unidad/rango conocido de cada estudio de la persona
+function metaGlobal(){const g={};misEstudios().slice().reverse().forEach(e=>{for(const k in e.valores)if(e.meta&&e.meta[k])g[k]=e.meta[k];});return g;}
 
 /* ================= Render ================= */
 function renderPerfiles(){
@@ -366,9 +426,14 @@ function renderResumen(){
   const pa=misSignos().find(s=>s.sis&&s.dia), [pc,pcS]=pa?paCat(pa.sis,pa.dia):['',''];
   $('rPa').textContent=pa?`${pa.sis}/${pa.dia}`:'—';
   $('rPaTag').innerHTML=pa?`<span class="tag ${pcS}">${pc}</span> <span class="mut">${fmtF(pa.fecha)}</span>`:'<span class="mut">Sin registros</span>';
-  const ult={}; for(const e of misEstudios()) for(const [k,val] of Object.entries(e.valores)) if(!(k in ult)) ult[k]={v:val,f:e.fecha};
-  const keys=ANALITOS.map(a=>a.k).filter(k=>k in ult);
-  $('rLabs').innerHTML=keys.length?keys.map(k=>{const a=AMAP[k],u=ult[k];return`<div class="tile s-${estado(a,u.v)}" data-graf="${k}"><div class="n">${esc(a.n)}</div><div class="v">${fmtN(u.v)} <small>${a.u}</small></div><div class="d">${fmtF(u.f)} ${etiquetaEstado(a,u.v)}</div></div>`;}).join('')
+  const ult={}; for(const e of misEstudios()) for(const [k,val] of Object.entries(e.valores)) if(!(k in ult)) ult[k]={v:val,f:e.fecha,a:info(k,e.meta&&e.meta[k])};
+  const todas=Object.keys(ult), cat=ANALITOS.map(a=>a.k).filter(k=>k in ult);
+  const otras=todas.filter(k=>!AMAP[k]).sort((x,y)=>ult[x].a.n.localeCompare(ult[y].a.n,'es'));
+  const fuera=otras.filter(k=>{const e=estado(ult[k].a,ult[k].v);return e==='warn'||e==='bad';});
+  const principales=[...cat,...fuera], resto=otras.filter(k=>!fuera.includes(k));
+  const tile=k=>{const u=ult[k],a=u.a;return`<div class="tile s-${estado(a,u.v)}" data-graf="${k}"><div class="n">${esc(a.n)}</div><div class="v">${fmtN(u.v)} <small>${esc(a.u)}</small></div><div class="d">${fmtF(u.f)} ${etiquetaEstado(a,u.v)}</div></div>`;};
+  $('rLabs').innerHTML=todas.length?principales.map(tile).join('')
+    +(resto.length?(S.verTodos?resto.map(tile).join('')+`<button class="sec" id="btnTodos" style="grid-column:1/-1">Ver solo los principales</button>`:`<button class="sec" id="btnTodos" style="grid-column:1/-1">Ver todos (${resto.length} más)</button>`):'')
     :'<div class="empty" style="grid-column:1/-1">Aún no hay estudios. Ve a <b>Estudios</b> e importa tu primer PDF.</div>';
 }
 function renderEstudios(){
@@ -387,6 +452,7 @@ function opcionesGraf(){
   const con=new Set(); misEstudios().forEach(e=>Object.keys(e.valores).forEach(k=>con.add(k)));
   const ops=[['peso','Peso (kg)'],['imc','IMC'],['pa','Presión arterial'],['pulso','Pulso'],['gluc_cap','Glucosa capilar']];
   ANALITOS.forEach(a=>{if(con.has(a.k))ops.push([a.k,a.n]);});
+  const g=metaGlobal(); [...con].filter(k=>!AMAP[k]).map(k=>[k,info(k,g[k]).n]).sort((x,y)=>x[1].localeCompare(y[1],'es')).forEach(o=>ops.push(o));
   const sel=$('gSel'),act=sel.value;
   sel.innerHTML=ops.map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('');
   if(ops.some(o=>o[0]===act)) sel.value=act;
@@ -399,12 +465,12 @@ function seriesDe(k){
   if(k==='pa') return {s:[{n:'Sistólica',c:'#b91c1c',p:pt(sg,x=>x.sis)},{n:'Diastólica',c:'#2563eb',p:pt(sg,x=>x.dia)}],u:'mmHg',lines:[120,80]};
   if(k==='pulso') return {s:[{n:'Pulso',c:'#7c3aed',p:pt(sg,x=>x.pul)}],u:'lpm',ref:{min:60,max:100}};
   if(k==='gluc_cap') return {s:[{n:'Glucosa capilar',c:'#b45309',p:pt(sg,x=>x.glu)}],u:'mg/dL'};
-  const a=AMAP[k]; return {s:[{n:a.n,c:'#0f766e',p:pt(es,x=>x.valores[k])}],u:a.u,ref:{min:a.min,max:a.max},a};
+  const a=info(k,metaGlobal()[k]); return {s:[{n:a.n,c:'#0f766e',p:pt(es,x=>x.valores[k])}],u:a.u,ref:{min:a.min,max:a.max},a};
 }
 function renderGraficas(){
   opcionesGraf(); const k=$('gSel').value; if(!k)return;
   const d=seriesDe(k); dibujar($('chart'),d);
-  $('gRef').textContent=d.a?`Referencia general: ${refTexto(d.a)}`:k==='imc'?'Normal: 18.5–24.9':k==='pa'?'Normal: menor a 120/80':'';
+  $('gRef').textContent=d.a?(refTexto(d.a)?`Referencia: ${refTexto(d.a)}`:''):k==='imc'?'Normal: 18.5–24.9':k==='pa'?'Normal: menor a 120/80':'';
   const filas=[]; const mapa={};
   d.s.forEach((s,si)=>s.p.forEach(p=>{(mapa[p.f]=mapa[p.f]||{f:p.f,v:[]}).v[si]=p.v;}));
   Object.values(mapa).sort((a,b)=>b.f.localeCompare(a.f)).forEach(r=>filas.push(`<tr><td>${fmtF(r.f)}</td>${d.s.map((s,i)=>`<td>${fmtN(r.v[i])}</td>`).join('')}${d.a?`<td>${etiquetaEstado(d.a,r.v[0])}</td>`:''}</tr>`));
@@ -434,7 +500,7 @@ function renderTodo(){renderPerfiles();renderResumen();renderEstudios();renderSi
 /* ================= Navegación ================= */
 function ir(v){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='graficas')renderGraficas();window.scrollTo(0,0);}
 $('nav').onclick=e=>{const b=e.target.closest('button');if(b)ir(b.dataset.v);};
-$('rLabs').onclick=e=>{const t=e.target.closest('[data-graf]');if(!t)return;ir('graficas');$('gSel').value=t.dataset.graf;renderGraficas();};
+$('rLabs').onclick=e=>{if(e.target.id==='btnTodos'){S.verTodos=!S.verTodos;renderResumen();return;}const t=e.target.closest('[data-graf]');if(!t)return;ir('graficas');$('gSel').value=t.dataset.graf;renderGraficas();};
 $('gSel').onchange=renderGraficas;
 window.addEventListener('resize',()=>{if($('v-graficas').classList.contains('on'))renderGraficas();});
 $('perfilSel').onchange=e=>{S.perfil=e.target.value;localStorage.setItem('perfil',S.perfil);$('sEst').value='';renderTodo();};
@@ -442,7 +508,7 @@ $('perfilSel').onchange=e=>{S.perfil=e.target.value;localStorage.setItem('perfil
 /* ================= Revisión de estudio ================= */
 let edit=null; // {id, valores, pdf, nombreArchivo, texto}
 function abrirModal(d){
-  edit=d; $('mTitulo').textContent=d.id?'Editar estudio':'Revisar estudio';
+  edit=d; edit.meta=edit.meta||{}; $('mTitulo').textContent=d.id?'Editar estudio':'Revisar estudio';
   $('mFecha').value=d.fecha||new Date().toISOString().slice(0,10); $('mLab').value=d.lab||'';
   const n=Object.keys(d.valores).length;
   $('mAviso').innerHTML=d.texto!=null?(n?`Se encontraron <b>${n}</b> valores. Compáralos con tu PDF y corrige lo que haga falta.`:'No se reconocieron valores automáticamente. Agrégalos abajo; en "Ver texto leído" puedes ver lo que se extrajo.'):'';
@@ -450,8 +516,8 @@ function abrirModal(d){
   $('toast').style.display='none'; filasModal(); $('modal').classList.add('on');
 }
 function filasModal(){
-  const ks=ANALITOS.map(a=>a.k).filter(k=>k in edit.valores);
-  $('mFilas').innerHTML=ks.map(k=>{const a=AMAP[k];return`<tr><td>${esc(a.n)}</td><td><input type="number" step="any" inputmode="decimal" data-k="${k}" value="${edit.valores[k]??''}"></td><td class="mut">${a.u}</td><td><button class="del sm" data-quita="${k}">✕</button></td></tr>`;}).join('')||'<tr><td colspan="4" class="mut">Sin valores todavía.</td></tr>';
+  const ks=Object.keys(edit.valores);
+  $('mFilas').innerHTML=ks.map(k=>{const a=info(k,edit.meta[k]),rf=refTexto(a),v=edit.valores[k];return`<tr><td>${esc(a.n)}${rf?`<div class="mut" style="font-size:11px">Ref. ${esc(rf)}</div>`:''}</td><td><input type="number" step="any" inputmode="decimal" data-k="${k}" value="${v??''}" style="${v!=null&&/warn|bad/.test(estado(a,v))?'border-color:var(--warn);border-width:2px':''}"><div class="mut" style="font-size:11px;margin-top:2px">${esc(a.u)}</div></td><td><button class="del sm" data-quita="${k}">✕</button></td></tr>`;}).join('')||'<tr><td colspan="4" class="mut">Sin valores todavía.</td></tr>';
   $('mAdd').innerHTML='<option value="">Agregar otro estudio…</option>'+ANALITOS.filter(a=>!(a.k in edit.valores)).map(a=>`<option value="${a.k}">${esc(a.n)}</option>`).join('');
 }
 function leerFilas(){document.querySelectorAll('#mFilas input[data-k]').forEach(i=>{edit.valores[i.dataset.k]=i.value===''?null:parseFloat(i.value.replace(',','.'));});}
@@ -465,7 +531,7 @@ $('mSave').onclick=async()=>{
   if(!Object.keys(valores).length){toast('Agrega al menos un valor');return;}
   if(!$('mFecha').value){toast('Indica la fecha del estudio');return;}
   const prev=edit.id?S.estudios.find(x=>x.id===edit.id):null;
-  const o={id:edit.id||uid(),perfil:prev?prev.perfil:S.perfil,fecha:$('mFecha').value,lab:$('mLab').value.trim(),valores,pdf:edit.pdf||(prev&&prev.pdf)||null,nombreArchivo:edit.nombreArchivo||(prev&&prev.nombreArchivo)||''};
+  const o={id:edit.id||uid(),perfil:prev?prev.perfil:S.perfil,fecha:$('mFecha').value,lab:$('mLab').value.trim(),valores,meta:Object.fromEntries(Object.keys(valores).filter(k=>edit.meta[k]).map(k=>[k,edit.meta[k]])),pdf:edit.pdf||(prev&&prev.pdf)||null,nombreArchivo:edit.nombreArchivo||(prev&&prev.nombreArchivo)||''};
   await DB.put('estudios',o); const i=S.estudios.findIndex(x=>x.id===o.id); if(i>=0)S.estudios[i]=o; else S.estudios.push(o);
   $('modal').classList.remove('on'); edit=null; renderTodo(); toast('Estudio guardado');
 };
@@ -476,7 +542,7 @@ $('pdfIn').onchange=async e=>{
   try{
     const lineas=await pdfALineas(f); const r=interpretar(lineas);
     if(!lineas.length) toast('El PDF parece ser una imagen escaneada; captura los valores a mano');
-    abrirModal({valores:r.valores,fecha:r.fecha,lab:r.lab,pdf:f,nombreArchivo:f.name,texto:lineas.join('\n')});
+    abrirModal({valores:r.valores,meta:r.meta,fecha:r.fecha,lab:r.lab,pdf:f,nombreArchivo:f.name,texto:lineas.join('\n')});
   }catch(err){console.error(err);if(err.message==='cancelado'){toast('Importación cancelada');return;}toast('No se pudo leer el PDF');abrirModal({valores:{},pdf:f,nombreArchivo:f.name,texto:''});}
 };
 $('btnManual').onclick=()=>abrirModal({valores:{glucosa:null,colesterol:null,hdl:null,ldl:null,trigliceridos:null}});
@@ -485,7 +551,7 @@ $('listaEstudios').onclick=async e=>{
   if(b.dataset.pdf){const x=S.estudios.find(z=>z.id===b.dataset.pdf);window.open(URL.createObjectURL(x.pdf),'_blank');}
   if(b.dataset.comp) compartirPdf(S.estudios.find(z=>z.id===b.dataset.comp));
   if(b.dataset.imp) imprimirPdf(S.estudios.find(z=>z.id===b.dataset.imp));
-  if(b.dataset.edit){const x=S.estudios.find(z=>z.id===b.dataset.edit);abrirModal({id:x.id,fecha:x.fecha,lab:x.lab,valores:{...x.valores}});}
+  if(b.dataset.edit){const x=S.estudios.find(z=>z.id===b.dataset.edit);abrirModal({id:x.id,fecha:x.fecha,lab:x.lab,valores:{...x.valores},meta:{...(x.meta||{})}});}
   if(b.dataset.dele&&confirm('¿Borrar este estudio?')){await DB.del('estudios',b.dataset.dele);S.estudios=S.estudios.filter(z=>z.id!==b.dataset.dele);renderTodo();}
 };
 
