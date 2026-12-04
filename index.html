@@ -56,6 +56,12 @@ canvas{width:100%;height:260px;display:block}
 pre{white-space:pre-wrap;font-size:11px;background:#f3f4f6;padding:8px;border-radius:8px;max-height:220px;overflow:auto}
 .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;display:none;z-index:20}
 .big{font-size:26px;font-weight:600}
+.list .it.est{flex-direction:column;align-items:stretch}
+.acc{display:flex;gap:6px;flex-wrap:wrap}
+#printArea{display:none}
+#mTxt{user-select:text;-webkit-user-select:text}
+@media print{body{padding:0;background:#fff}body>*:not(#printArea){display:none!important}#printArea{display:block}#printArea img{width:100%;display:block;break-after:page;page-break-after:always}#printArea img:last-child{break-after:auto;page-break-after:auto}}
+@page{margin:0}
 </style>
 </head>
 <body>
@@ -137,7 +143,7 @@ pre{white-space:pre-wrap;font-size:11px;background:#f3f4f6;padding:8px;border-ra
       </div>
     </div>
     <div class="card"><h2 style="margin-top:0">Contraseñas de PDF</h2><p class="mut">Las contraseñas de tus PDFs se guardan en este teléfono para no pedírtelas cada vez.</p><button class="sec" id="btnOlvidar">Olvidar contraseñas guardadas</button></div>
-    <div class="card mut">Mis Estudios v1.1 · Esta app no da diagnósticos; comenta tus resultados con tu médico.</div>
+    <div class="card mut">Mis Estudios v1.3 · Esta app no da diagnósticos; comenta tus resultados con tu médico.</div>
   </section>
 </main>
 
@@ -162,7 +168,7 @@ pre{white-space:pre-wrap;font-size:11px;background:#f3f4f6;padding:8px;border-ra
     <div class="row" style="margin:10px 0">
       <select id="mAdd"></select><button class="sec sm" id="mAddBtn" style="flex:0 0 auto">Agregar</button>
     </div>
-    <details id="mTxtBox"><summary class="mut">Ver texto leído del PDF</summary><pre id="mTxt"></pre></details>
+    <details id="mTxtBox"><summary class="mut">Ver texto leído del PDF</summary><div class="row" style="margin:8px 0"><button class="sec sm" id="mCopiar">Copiar texto</button><button class="sec sm" id="mCompTxt">Compartir texto</button></div><pre id="mTxt"></pre></details>
     <div class="row" style="margin-top:14px">
       <button class="sec" id="mCancel">Cancelar</button>
       <button id="mSave">Guardar</button>
@@ -170,6 +176,7 @@ pre{white-space:pre-wrap;font-size:11px;background:#f3f4f6;padding:8px;border-ra
   </div>
 </div>
 <div class="toast" id="toast"></div>
+<div id="printArea"></div>
 
 <script>
 'use strict';
@@ -366,7 +373,7 @@ function renderResumen(){
 }
 function renderEstudios(){
   const l=misEstudios();
-  $('listaEstudios').innerHTML=l.length?l.map(e=>`<div class="it"><div><b>${fmtF(e.fecha)}</b>${e.lab?` · ${esc(e.lab)}`:''}<div class="mut">${Object.keys(e.valores).length} valores${e.nombreArchivo?' · '+esc(e.nombreArchivo):''}</div></div><div class="row" style="flex:0 0 auto">${e.pdf?`<button class="sec sm" data-pdf="${e.id}">PDF</button>`:''}<button class="sec sm" data-edit="${e.id}">Editar</button><button class="del sm" data-dele="${e.id}">✕</button></div></div>`).join('')
+  $('listaEstudios').innerHTML=l.length?l.map(e=>`<div class="it est"><div><b>${fmtF(e.fecha)}</b>${e.lab?` · ${esc(e.lab)}`:''}<div class="mut">${Object.keys(e.valores).length} valores${e.nombreArchivo?' · '+esc(e.nombreArchivo):''}</div></div><div class="acc">${e.pdf?`<button class="sec sm" data-pdf="${e.id}">Ver PDF</button><button class="sec sm" data-comp="${e.id}">Compartir</button><button class="sec sm" data-imp="${e.id}">Imprimir</button>`:''}<button class="sec sm" data-edit="${e.id}">Editar</button><button class="del sm" data-dele="${e.id}">✕</button></div></div>`).join('')
     :'<div class="empty">Sin estudios guardados.</div>';
 }
 function renderSignos(){
@@ -450,6 +457,8 @@ function filasModal(){
 function leerFilas(){document.querySelectorAll('#mFilas input[data-k]').forEach(i=>{edit.valores[i.dataset.k]=i.value===''?null:parseFloat(i.value.replace(',','.'));});}
 $('mFilas').onclick=e=>{const b=e.target.closest('[data-quita]');if(!b)return;leerFilas();delete edit.valores[b.dataset.quita];filasModal();};
 $('mAddBtn').onclick=()=>{const k=$('mAdd').value;if(!k)return;leerFilas();edit.valores[k]=null;filasModal();const i=document.querySelector(`#mFilas input[data-k="${k}"]`);i&&i.focus();};
+$('mCopiar').onclick=async()=>{const t=$('mTxt').textContent;try{await navigator.clipboard.writeText(t);toast('Texto copiado');}catch(e){const r=document.createRange();r.selectNodeContents($('mTxt'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);try{document.execCommand('copy');toast('Texto copiado');}catch(_){toast('Texto seleccionado: usa Copiar del menú');}}};
+$('mCompTxt').onclick=async()=>{try{await navigator.share({title:'Texto del PDF',text:$('mTxt').textContent});}catch(e){if(e.name!=='AbortError')toast('No se pudo compartir');}};
 $('mCancel').onclick=()=>{$('modal').classList.remove('on');edit=null;};
 $('mSave').onclick=async()=>{
   leerFilas(); const valores={}; for(const [k,v] of Object.entries(edit.valores)) if(v!=null&&isFinite(v)) valores[k]=v;
@@ -474,9 +483,36 @@ $('btnManual').onclick=()=>abrirModal({valores:{glucosa:null,colesterol:null,hdl
 $('listaEstudios').onclick=async e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.pdf){const x=S.estudios.find(z=>z.id===b.dataset.pdf);window.open(URL.createObjectURL(x.pdf),'_blank');}
+  if(b.dataset.comp) compartirPdf(S.estudios.find(z=>z.id===b.dataset.comp));
+  if(b.dataset.imp) imprimirPdf(S.estudios.find(z=>z.id===b.dataset.imp));
   if(b.dataset.edit){const x=S.estudios.find(z=>z.id===b.dataset.edit);abrirModal({id:x.id,fecha:x.fecha,lab:x.lab,valores:{...x.valores}});}
   if(b.dataset.dele&&confirm('¿Borrar este estudio?')){await DB.del('estudios',b.dataset.dele);S.estudios=S.estudios.filter(z=>z.id!==b.dataset.dele);renderTodo();}
 };
+
+function nombrePdf(x){return x.nombreArchivo||`estudio-${x.fecha}${x.lab?'-'+x.lab.replace(/\s+/g,'-'):''}.pdf`;}
+async function compartirPdf(x){
+  const f=new File([x.pdf],nombrePdf(x),{type:'application/pdf'});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){
+    try{await navigator.share({files:[f],title:'Estudio '+fmtF(x.fecha),text:`Estudio de laboratorio del ${fmtF(x.fecha)}${x.lab?' ('+x.lab+')':''}`});}
+    catch(e){if(e.name!=='AbortError')toast('No se pudo compartir');}
+  } else toast('Este navegador no permite compartir archivos; usa Chrome en Android');
+}
+async function imprimirPdf(x){
+  if(typeof pdfjsLib==='undefined'){toast('Abre la app con internet una vez para activar esta función');return;}
+  toast('Preparando impresión…');
+  try{
+    const pdf=await abrirConClave(await x.pdf.arrayBuffer()), cont=$('printArea'); cont.innerHTML='';
+    for(let i=1;i<=pdf.numPages;i++){
+      const pg=await pdf.getPage(i), vp=pg.getViewport({scale:2}), cv=document.createElement('canvas');
+      cv.width=vp.width;cv.height=vp.height;
+      await pg.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+      const img=new Image();img.src=cv.toDataURL('image/jpeg',0.92);await img.decode().catch(()=>{});cont.appendChild(img);
+    }
+    $('toast').style.display='none';
+    window.print();
+  }catch(e){console.error(e);toast(e.message==='cancelado'?'Impresión cancelada':'No se pudo preparar la impresión');}
+}
+window.addEventListener('afterprint',()=>{$('printArea').innerHTML='';});
 
 /* ================= Signos vitales ================= */
 function ahoraLocal(){const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16);}
