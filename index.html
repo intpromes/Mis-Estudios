@@ -73,6 +73,7 @@ pre{white-space:pre-wrap;font-size:11px;background:#f3f4f6;padding:8px;border-ra
 .wv .it.sel{color:var(--tx);font-weight:700;font-size:26px}
 .wv .pad{height:80px}
 .wheels.off .wv{opacity:.35}
+.wheel .lbl small{font-size:11px}
 #mTxt{user-select:text;-webkit-user-select:text}
 @media print{body{padding:0;background:#fff}body>*:not(#printArea){display:none!important}#printArea{display:block}#printArea img{width:100%;display:block;break-after:page;page-break-after:always}#printArea img:last-child{break-after:auto;page-break-after:auto}}
 @page{margin:0}
@@ -92,6 +93,7 @@ pre{white-space:pre-wrap;font-size:11px;background:#f3f4f6;padding:8px;border-ra
       <div class="card" style="margin:0"><div class="mut">Presión</div><div class="big" id="rPa">—</div><div id="rPaTag"></div></div>
     </div>
     <div class="card" style="margin-bottom:12px"><div class="mut">Peso</div><div class="big" id="rPeso">—</div><div class="mut" id="rPesoD"></div></div>
+    <div class="card" id="rCc" style="margin-bottom:12px;display:none"></div>
     <h2>Últimos resultados de laboratorio</h2>
     <div class="grid" id="rLabs"></div>
     <p class="mut">Se usan los rangos de tu laboratorio cuando vienen en el PDF; si no, rangos generales para adultos. Comenta tus resultados con tu médico.</p>
@@ -127,6 +129,22 @@ pre{white-space:pre-wrap;font-size:11px;background:#f3f4f6;padding:8px;border-ra
       </div>
       <div class="mut" id="sPaPrev" style="margin:6px 0 10px;text-align:center"></div>
       <input type="hidden" id="sSis"><input type="hidden" id="sDia"><input type="hidden" id="sPul">
+      <div style="border-top:1px solid var(--bd);margin:6px 0 10px"></div>
+      <label class="chk"><input type="checkbox" id="sCcOn"> Registrar composición corporal (báscula)</label>
+      <div class="wheels off" id="ruedasCc">
+        <div class="wheel"><div class="lbl">Músculo<br><small>%</small></div><div class="ww"><div class="wv" id="wMus"></div></div></div>
+        <div class="wheel"><div class="lbl">Grasa corporal<br><small>%</small></div><div class="ww"><div class="wv" id="wGra"></div></div></div>
+      </div>
+      <div class="wheels off" id="ruedasCc2" style="margin-top:10px">
+        <div class="wheel"><div class="lbl">Grasa visceral<br><small>nivel</small></div><div class="ww"><div class="wv" id="wVis"></div></div></div>
+        <div class="wheel"><div class="lbl">Metabolismo basal<br><small>kcal</small></div><div class="ww"><div class="wv" id="wBas"></div></div></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label>Sexo<select id="pSexo"><option value="">—</option><option value="M">Hombre</option><option value="F">Mujer</option></select></label>
+        <label>Fecha de nacimiento<input type="date" id="pNac"></label>
+      </div>
+      <div class="mut" id="sCcPrev" style="margin:0 0 10px;text-align:center"></div>
+      <input type="hidden" id="sMus"><input type="hidden" id="sGra"><input type="hidden" id="sVis"><input type="hidden" id="sBas">
       <label>Glucosa capilar (mg/dL, opcional)<input type="number" inputmode="decimal" id="sGlu"></label>
       <label>Notas<input id="sNota" placeholder="en ayunas, después de comer…"></label>
       <div class="mut" id="sImcPrev" style="margin-bottom:10px"></div>
@@ -161,7 +179,7 @@ pre{white-space:pre-wrap;font-size:11px;background:#f3f4f6;padding:8px;border-ra
       </div>
     </div>
     <div class="card"><h2 style="margin-top:0">Contraseñas de PDF</h2><p class="mut">Las contraseñas de tus PDFs se guardan en este teléfono para no pedírtelas cada vez.</p><button class="sec" id="btnOlvidar">Olvidar contraseñas guardadas</button></div>
-    <div class="card mut">Mis Estudios v1.5 · Esta app no da diagnósticos; comenta tus resultados con tu médico.</div>
+    <div class="card mut">Mis Estudios v1.7 · Esta app no da diagnósticos; comenta tus resultados con tu médico.</div>
   </section>
 </main>
 
@@ -223,7 +241,7 @@ const ANALITOS = [
   {k:'bun', n:'Nitrógeno ureico (BUN)', u:'mg/dL', min:7, max:20, inc:/(nitrogeno\s+ureico|nitrogeno\s+de\s+urea|\bbun\b)/},
   {k:'ast', n:'TGO / AST', u:'U/L', max:40, inc:/(\btgo\b|\bast\b|aspartato)/},
   {k:'alt', n:'TGP / ALT', u:'U/L', max:41, inc:/(\btgp\b|\balt\b|alanina)/},
-  {k:'ggt', n:'GGT', u:'U/L', max:60, inc:/(\bggt\b|gamma\s*glutamil)/},
+  {k:'ggt', n:'GGT', u:'U/L', max:60, inc:/(\bggt\b|gamm?a\s*glutamil)/},
   {k:'tsh', n:'TSH', u:'µUI/mL', min:0.4, max:4.0, inc:/(\btsh\b|tirotropina|estimulante\s+de\s+(la\s+)?tiroides)/},
   {k:'hemoglobina', n:'Hemoglobina', u:'g/dL', min:12, max:17.5,
    inc:/\bhemoglobina\b/, exc:/(gl[iu]c|corpuscular|media|\bhcm\b|\bchcm\b|a1c)/},
@@ -286,12 +304,13 @@ const NUM=/(?:^|[\s:=*(])([<>≤≥]?\s?\d{1,3}(?:[.,]\d{3})+(?![\d.,])|[<>≤�
 // ---------- Lector genérico: guarda todos los valores del PDF ----------
 const NUMS='-?\\d+(?:[.,]\\d+)?';
 const num=t=>aNumero(t);
-const STOP=/^(factura|sucursal|medico|paciente|edad|sexo|nacimiento|muestra|metodo|examen|bajo intervalo|tabla|criterios|verificar|direccion|ced\b|por favor|en el intervalo|diferente|garantia|para los|los resultados|laboratorio|folio|fecha|impresion|expediente|estatus|observaciones|nota\b|interpretacion)/;
+const STOP=/^(id paciente|orden|cedula|universidad|descarga|www\.|gracias|grupo|sucursal|av\.|responsable|acreditacion|hoja|dirigido|categorias|fuente|instituciones|estadio|limites de referencia|factura|sucursal|medico|paciente|edad|sexo|nacimiento|muestra|metodo|examen|bajo intervalo|tabla|criterios|verificar|direccion|ced\b|por favor|en el intervalo|diferente|garantia|para los|los resultados|laboratorio|folio|fecha|impresion|expediente|estatus|observaciones|nota\b|interpretacion)/;
 function saltable(n){return !n.trim()||STOP.test(n)||/centro de proceso|intervalo de referencia|^\d+\s*\/\s*\d+$|^pagina\b/.test(n);}
 const RE_VALOR=/^(?:[a-z][a-z .()]{0,35}:\s*)?(?:(?:menor|mayor)(?: o igual)?(?: a| de| que)?\s*)?(?:[<>]=?|≤|≥)?\s*-?\d/;
 const RE_UNIDAD=/^\s*(%|10\^|x\s?10|\/|[<>≤≥]|-?\d|[munpµμ]?(g|l|ui|u|eq|mol|osm|iu)\b|[a-zµμ]{1,5}\/)/i;
 function esNombre(l,n){
   if(saltable(n)||RE_VALOR.test(n))return false;
+  if(/(^|\s)\d+([.,]\d+)?(\s|$)/.test(l))return false;
   if(!/[a-z]/.test(n)||l.length>80||l.split(/\s+/).length>12||/[:.]\s*$/.test(l))return false;
   return true;
 }
@@ -312,14 +331,15 @@ function parseValorLinea(t){
   return r;
 }
 function parseLineaA(l){ // "Glucosa 104 mg/dL 70 - 99" en un solo renglón
-  const m=l.match(/^([A-ZÁÉÍÓÚÑ%][^:]{0,48}?)\s+([<>≤≥]=?\s?)?(\d{1,3}(?:,\d{3})+|\d+(?:[.,]\d+)?)(?=\s|$)(.*)$/);
-  if(!m||m[1].split(/\s+/).length>8)return null;
+  const m=l.match(/^([A-ZÁÉÍÓÚÑ%].{0,48}?)\s+([<>≤≥]=?\s?)?(\d{1,3}(?:,\d{3})+|\d+(?:[.,]\d+)?)(?=\s|$)(.*)$/);
+  if(!m||m[1].split(/\s+/).length>8||/[:.]\s*$/.test(m[1])||/:\s*\S+:/.test(m[1]))return null;
   const resto=m[4].replace(/^[\s.,;]+/,'');
   if(!resto||!RE_UNIDAD.test(resto))return null;
   const r={nombre:m[1],v:num(m[3])};let m2;
-  if((m2=resto.match(new RegExp('^(.*?)\\s*('+NUMS+')\\s*-\\s*('+NUMS+')')))){r.u=m2[1];r.min=num(m2[2]);r.max=num(m2[3]);}
+  if((m2=resto.match(new RegExp('^(.*?)\\s*('+NUMS+')\\s*[-–]\\s*('+NUMS+')')))){r.u=m2[1];r.min=num(m2[2]);r.max=num(m2[3]);}
   else if((m2=resto.match(new RegExp('^(.*?)\\s*(<=?|>=?|≤|≥)\\s*('+NUMS+')')))){r.u=m2[1];if(/[<≤]/.test(m2[2]))r.max=num(m2[3]);else r.min=num(m2[3]);}
   else r.u=resto.split(/\s+/)[0];
+  if(m2&&!r.u.trim()){const tr=resto.slice(m2.index+m2[0].length).trim().split(/\s+/)[0]||'';if(/[\/%^]|^(fl|pg|ui|u|ng|mg|g)$/i.test(tr))r.u=tr;}
   return r;
 }
 function bonito(nm){
@@ -328,7 +348,7 @@ function bonito(nm){
 }
 function claveDe(nombre){
   const n=norm(nombre);
-  if(!/\/|relacion|indice|cociente|estimacion|promedio|sdldl|particulas|absolut|capacidad/.test(n))
+  if(!/\/|relacion|indice|cociente|estimacion|promedio|sd\s*ldl|particulas|absolut|capacidad/.test(n))
     for(const a of ANALITOS) if(a.inc.test(n)&&!(a.exc&&a.exc.test(n))) return a.k;
   return 'x_'+n.replace(/%/g,'pct').replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,48);
 }
@@ -336,8 +356,10 @@ function interpretar(lineas){
   const N=lineas.map(norm),valores={},meta={};
   const agregar=(nombre,r)=>{
     if(!r||r.v==null||!isFinite(r.v))return;
-    const nm=nombre.replace(/\s+/g,' ').trim(),k=claveDe(nm); if(k in valores)return;
-    let v=r.v,mn=r.min??null,mx=r.max??null,u=limpiaU(r.u);
+    if(Math.abs(r.v)>=1e6&&!limpiaU(r.u))return; // folios, cédulas, etc.
+    let nm=nombre.replace(/\s+/g,' ').trim(),k=claveDe(nm),u=limpiaU(r.u);
+    if(k in valores){ if(!u||meta[k].u===u)return; k=k+'_'+norm(u).replace(/[^a-z0-9]+/g,'_'); nm=nm+' ('+u+')'; if(k in valores)return; }
+    let v=r.v,mn=r.min??null,mx=r.max??null;
     if((k==='plaquetas'||k==='leucocitos')&&v>=1000){v=+(v/1000).toFixed(1);if(mn!=null)mn/=1000;if(mx!=null)mx/=1000;u='miles/µL';}
     valores[k]=v; meta[k]={n:bonito(nm),u,min:mn,max:mx};
   };
@@ -444,6 +466,13 @@ function renderResumen(){
   const pa=misSignos().find(s=>s.sis&&s.dia), [pc,pcS]=pa?paCat(pa.sis,pa.dia):['',''];
   $('rPa').textContent=pa?`${pa.sis}/${pa.dia}`:'—';
   $('rPaTag').innerHTML=pa?`<span class="tag ${pcS}">${pc}</span> <span class="mut">${fmtF(pa.fecha)}</span>`:'<span class="mut">Sin registros</span>';
+  const cc=ultimoSigno('bas')||ultimoSigno('mus')||ultimoSigno('gra')||ultimoSigno('vis');
+  if(cc){const ed=edadDe(p);const fila=(n,v,u,extra)=>v!=null?`<div class="it" style="padding:6px 0"><span>${n}</span><span><b>${fmtN(v)}</b> <span class="mut">${u}</span>${extra||''}</span></div>`:'';
+    const[vc,vs]=viscCat(cc.vis);
+    $('rCc').style.display='block';$('rCc').innerHTML=`<div class="mut">Composición corporal · ${fmtF(cc.fecha)}</div><div class="list">`
+      +fila('Edad corporal',cc.edc,'años',cc.edc!=null&&ed!=null?` <span class="tag ${cc.edc<=ed?'ok':'warn'}">tu edad: ${ed}</span>`:'')
+      +fila('Músculo',cc.mus,'%')+fila('Grasa corporal',cc.gra,'%')+fila('Grasa visceral',cc.vis,'',vc?` <span class="tag ${vs}">${vc}</span>`:'')+fila('Metabolismo basal',cc.bas,'kcal')+'</div>';}
+  else $('rCc').style.display='none';
   const ult={}; for(const e of misEstudios()) for(const [k,val] of Object.entries(e.valores)) if(!(k in ult)) ult[k]={v:val,f:e.fecha,a:info(k,e.meta&&e.meta[k])};
   const todas=Object.keys(ult), cat=ANALITOS.map(a=>a.k).filter(k=>k in ult);
   const otras=todas.filter(k=>!AMAP[k]).sort((x,y)=>ult[x].a.n.localeCompare(ult[y].a.n,'es'));
@@ -462,13 +491,13 @@ function renderEstudios(){
 function renderSignos(){
   const p=perfilAct(); if(p&&p.est&&!$('sEst').value) $('sEst').value=p.est;
   const l=misSignos();
-  $('listaSignos').innerHTML=l.length?l.map(s=>{const partes=[];if(s.peso)partes.push(`${fmtN(s.peso)} kg`+(s.imc?` (IMC ${fmtN(s.imc.toFixed(1))})`:''));if(s.sis&&s.dia)partes.push(`PA ${s.sis}/${s.dia}`);if(s.pul)partes.push(`pulso ${s.pul}`);if(s.glu)partes.push(`glucosa ${s.glu}`);
+  $('listaSignos').innerHTML=l.length?l.map(s=>{const partes=[];if(s.peso)partes.push(`${fmtN(s.peso)} kg`+(s.imc?` (IMC ${fmtN(s.imc.toFixed(1))})`:''));if(s.sis&&s.dia)partes.push(`PA ${s.sis}/${s.dia}`);if(s.pul)partes.push(`pulso ${s.pul}`);if(s.glu)partes.push(`glucosa ${s.glu}`);if(s.mus!=null)partes.push(`músculo ${fmtN(s.mus)}%`);if(s.gra!=null)partes.push(`grasa ${fmtN(s.gra)}%`);if(s.vis!=null)partes.push(`visceral ${s.vis}`);if(s.bas!=null)partes.push(`basal ${s.bas} kcal`);if(s.edc!=null)partes.push(`edad corporal ${s.edc}`);
     return`<div class="it"><div><b>${fmtF(s.fecha)}</b> <span class="mut">${new Date(s.fecha).toLocaleTimeString('es-MX',{hour:'2-digit',minute:'2-digit'})}</span><div>${partes.join(' · ')}</div>${s.nota?`<div class="mut">${esc(s.nota)}</div>`:''}</div><button class="del sm" data-dels="${s.id}" style="flex:0 0 auto">✕</button></div>`;}).join('')
     :'<div class="empty">Sin mediciones.</div>';
 }
 function opcionesGraf(){
   const con=new Set(); misEstudios().forEach(e=>Object.keys(e.valores).forEach(k=>con.add(k)));
-  const ops=[['peso','Peso (kg)'],['imc','IMC'],['pa','Presión arterial'],['pulso','Pulso'],['gluc_cap','Glucosa capilar']];
+  const ops=[['peso','Peso (kg)'],['imc','IMC'],['pa','Presión arterial'],['pulso','Pulso'],['gluc_cap','Glucosa capilar'],['mus','Músculo (%)'],['gra','Grasa corporal (%)'],['vis','Grasa visceral'],['bas','Metabolismo basal (kcal)'],['edc','Edad corporal']];
   ANALITOS.forEach(a=>{if(con.has(a.k))ops.push([a.k,a.n]);});
   const g=metaGlobal(); [...con].filter(k=>!AMAP[k]).map(k=>[k,info(k,g[k]).n]).sort((x,y)=>x[1].localeCompare(y[1],'es')).forEach(o=>ops.push(o));
   const sel=$('gSel'),act=sel.value;
@@ -482,6 +511,11 @@ function seriesDe(k){
   if(k==='imc') return {s:[{n:'IMC',c:'#0f766e',p:pt(sg,x=>x.imc?+x.imc.toFixed(1):null)}],u:'',ref:{min:18.5,max:24.9}};
   if(k==='pa') return {s:[{n:'Sistólica',c:'#b91c1c',p:pt(sg,x=>x.sis)},{n:'Diastólica',c:'#2563eb',p:pt(sg,x=>x.dia)}],u:'mmHg',lines:[120,80]};
   if(k==='pulso') return {s:[{n:'Pulso',c:'#7c3aed',p:pt(sg,x=>x.pul)}],u:'lpm',ref:{min:60,max:100}};
+  if(k==='mus') return {s:[{n:'Músculo',c:'#0f766e',p:pt(sg,x=>x.mus)}],u:'%'};
+  if(k==='gra') return {s:[{n:'Grasa corporal',c:'#b45309',p:pt(sg,x=>x.gra)}],u:'%'};
+  if(k==='vis') return {s:[{n:'Grasa visceral',c:'#b91c1c',p:pt(sg,x=>x.vis)}],u:'nivel',ref:{min:1,max:9}};
+  if(k==='bas') return {s:[{n:'Metabolismo basal',c:'#2563eb',p:pt(sg,x=>x.bas)}],u:'kcal'};
+  if(k==='edc') {const ed=edadDe(perfilAct());return {s:[{n:'Edad corporal',c:'#7c3aed',p:pt(sg,x=>x.edc)}],u:'años',lines:ed!=null?[ed]:undefined};}
   if(k==='gluc_cap') return {s:[{n:'Glucosa capilar',c:'#b45309',p:pt(sg,x=>x.glu)}],u:'mg/dL'};
   const a=info(k,metaGlobal()[k]); return {s:[{n:a.n,c:'#0f766e',p:pt(es,x=>x.valores[k])}],u:a.u,ref:{min:a.min,max:a.max},a};
 }
@@ -600,23 +634,50 @@ window.addEventListener('afterprint',()=>{$('printArea').innerHTML='';});
 
 /* ================= Ruedas de presión y pulso ================= */
 const RUEDAS={};
-function crearRueda(id,min,max){
-  const el=$(id),R={el,min,max,v:min};let t=null,prog=false;
-  el.innerHTML='<div class="pad"></div>'+Array.from({length:max-min+1},(_,i)=>`<div class="it">${min+i}</div>`).join('')+'<div class="pad"></div>';
+function crearRueda(id,min,max,step=1,dec=0,chk='sPaOn',upd=()=>actualizarPa()){
+  const el=$(id),n=Math.round((max-min)/step),R={el,min,max,v:min};let t=null,prog=false,prev=-1;
+  const val=i=>+(min+i*step).toFixed(dec);
+  el.innerHTML='<div class="pad"></div>'+Array.from({length:n+1},(_,i)=>`<div class="it">${val(i).toFixed(dec)}</div>`).join('')+'<div class="pad"></div>';
   const items=el.querySelectorAll('.it');
-  const marcar=()=>{const i=Math.max(0,Math.min(max-min,Math.round(el.scrollTop/40)));items.forEach((d,j)=>d.classList.toggle('sel',j===i));R.v=min+i;};
-  R.poner=v=>{v=Math.max(min,Math.min(max,v));prog=true;el.scrollTop=(v-min)*40;marcar();setTimeout(()=>prog=false,120);};
-  const tocar=()=>{if(!$('sPaOn').checked){$('sPaOn').checked=true;}};
+  const marcar=()=>{const i=Math.max(0,Math.min(n,Math.round(el.scrollTop/40)));if(i!==prev){if(prev>=0)items[prev].classList.remove('sel');items[i].classList.add('sel');prev=i;}R.v=val(i);};
+  R.poner=v=>{const i=Math.max(0,Math.min(n,Math.round((v-min)/step)));prog=true;el.scrollTop=i*40;marcar();setTimeout(()=>prog=false,120);};
+  const tocar=()=>{if(!$(chk).checked){$(chk).checked=true;}};
   ['touchstart','pointerdown','wheel'].forEach(ev=>el.addEventListener(ev,tocar,{passive:true}));
-  el.addEventListener('scroll',()=>{marcar();clearTimeout(t);t=setTimeout(()=>{marcar();if(!prog)actualizarPa();},80);},{passive:true});
-  el.addEventListener('click',e=>{const it=e.target.closest('.it');if(!it)return;tocar();el.scrollTo({top:[...items].indexOf(it)*40,behavior:'smooth'});});
+  el.addEventListener('scroll',()=>{marcar();clearTimeout(t);t=setTimeout(()=>{marcar();if(!prog)upd();},80);},{passive:true});
+  el.addEventListener('click',e=>{const it=e.target.closest('.it');if(!it)return;tocar();el.scrollTo({top:[...items].indexOf(it)*40,behavior:'smooth'});upd();});
   RUEDAS[id]=R;return R;
 }
 crearRueda('wSis',70,250);crearRueda('wDia',40,150);crearRueda('wPul',30,200);
+const updCc=()=>actualizarCc();
+crearRueda('wMus',10,60,0.1,1,'sCcOn',updCc);crearRueda('wGra',3,60,0.1,1,'sCcOn',updCc);
+crearRueda('wVis',1,59,1,0,'sCcOn',updCc);crearRueda('wBas',800,3500,1,0,'sCcOn',updCc);
 function ponerRuedas(){
   const u=misSignos().find(s=>s.sis&&s.dia), up=misSignos().find(s=>s.pul);
   RUEDAS.wSis.poner(u?u.sis:120);RUEDAS.wDia.poner(u?u.dia:80);RUEDAS.wPul.poner(up?up.pul:72);actualizarPa();
+  const ul=c=>{const x=ultimoSigno(c);return x?x[c]:null;};
+  RUEDAS.wMus.poner(ul('mus')??33);RUEDAS.wGra.poner(ul('gra')??25);RUEDAS.wVis.poner(ul('vis')??9);RUEDAS.wBas.poner(ul('bas')??1600);
+  const p=perfilAct();$('pSexo').value=(p&&p.sexo)||'';$('pNac').value=(p&&p.nac)||'';actualizarCc();
 }
+/* ---- Composición corporal y edad corporal ---- */
+function edadDe(p){if(!p||!p.nac)return null;const n=new Date(p.nac+'T12:00'),h=new Date();let e=h.getFullYear()-n.getFullYear();if(h.getMonth()<n.getMonth()||(h.getMonth()===n.getMonth()&&h.getDate()<n.getDate()))e--;return e;}
+// Edad a la que el basal promedio (Mifflin-St Jeor) de alguien de tu sexo, peso y estatura igualaría tu basal medido
+function edadCorporal(bas,peso,est,sexo){if(!bas||!peso||!est||!sexo)return null;const e=(10*peso+6.25*est+(sexo==='M'?5:-161)-bas)/5;return Math.round(Math.max(18,Math.min(90,e)));}
+function viscCat(v){if(v==null)return['',''];if(v<=9)return['Normal','ok'];if(v<=14)return['Alto','warn'];return['Muy alto','bad'];}
+function datosCc(){const p=perfilAct(),sp=ultimoSigno('peso');return{peso:+$('sPeso').value||(sp&&sp.peso)||null,est:+$('sEst').value||(p&&p.est)||null,sexo:p&&p.sexo,edad:edadDe(p)};}
+function actualizarCc(){
+  const on=$('sCcOn').checked;['ruedasCc','ruedasCc2'].forEach(i=>$(i).classList.toggle('off',!on));
+  const m=RUEDAS.wMus.v,g=RUEDAS.wGra.v,vi=RUEDAS.wVis.v,b=RUEDAS.wBas.v;
+  $('sMus').value=on?m:'';$('sGra').value=on?g:'';$('sVis').value=on?vi:'';$('sBas').value=on?b:'';
+  if(!on){$('sCcPrev').textContent='Copia los valores que te da tu báscula';return;}
+  const d=datosCc(),ec=edadCorporal(b,d.peso,d.est,d.sexo),[vc,vs]=viscCat(vi);
+  let t=`Grasa visceral: <span class="tag ${vs}">${vc}</span><br>`;
+  if(ec!=null)t+=`Edad corporal: <b>${ec} años</b>`+(d.edad!=null?` <span class="tag ${ec<=d.edad?'ok':'warn'}">tu edad: ${d.edad}</span>`:'');
+  else t+=`Para calcular la edad corporal falta: ${[!d.sexo&&'sexo',!d.peso&&'peso',!d.est&&'estatura'].filter(Boolean).join(', ')}`;
+  $('sCcPrev').innerHTML=t;
+}
+$('sCcOn').onchange=actualizarCc;
+async function guardarDatosPerfil(){const p=perfilAct();if(!p)return;p.sexo=$('pSexo').value||null;p.nac=$('pNac').value||null;await DB.put('perfiles',p);actualizarCc();}
+$('pSexo').onchange=guardarDatosPerfil;$('pNac').onchange=guardarDatosPerfil;
 function actualizarPa(){
   const on=$('sPaOn').checked;$('ruedas').classList.toggle('off',!on);
   const sis=RUEDAS.wSis.v,dia=RUEDAS.wDia.v,pul=RUEDAS.wPul.v;
@@ -629,18 +690,19 @@ $('sPaOn').onchange=actualizarPa;
 /* ================= Signos vitales ================= */
 function ahoraLocal(){const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16);}
 function prevImc(){const v=imc(+$('sPeso').value,+$('sEst').value);if(!v){$('sImcPrev').textContent='';return;}const[c]=imcCat(v);$('sImcPrev').textContent=`IMC: ${v.toFixed(1)} · ${c}`;}
-$('sPeso').oninput=prevImc;$('sEst').oninput=prevImc;
+$('sPeso').oninput=()=>{prevImc();actualizarCc();};$('sEst').oninput=()=>{prevImc();actualizarCc();};
 $('btnSigno').onclick=async()=>{
-  actualizarPa();
+  actualizarPa();actualizarCc();
   const num=id=>{const v=$(id).value;return v===''?null:+v;};
-  const o={id:uid(),perfil:S.perfil,fecha:$('sFecha').value||ahoraLocal(),peso:num('sPeso'),sis:num('sSis'),dia:num('sDia'),pul:num('sPul'),glu:num('sGlu'),nota:$('sNota').value.trim()};
+  const o={id:uid(),perfil:S.perfil,fecha:$('sFecha').value||ahoraLocal(),peso:num('sPeso'),sis:num('sSis'),dia:num('sDia'),pul:num('sPul'),glu:num('sGlu'),mus:num('sMus'),gra:num('sGra'),vis:num('sVis'),bas:num('sBas'),nota:$('sNota').value.trim()};
   const est=num('sEst');
-  if(o.peso==null&&o.sis==null&&o.dia==null&&o.pul==null&&o.glu==null){toast('Captura al menos un dato');return;}
+  if(o.peso==null&&o.sis==null&&o.dia==null&&o.pul==null&&o.glu==null&&o.bas==null){toast('Captura al menos un dato');return;}
   if((o.sis==null)!==(o.dia==null)){toast('Captura sistólica y diastólica');return;}
   const p=perfilAct(); if(est&&p&&p.est!==est){p.est=est;await DB.put('perfiles',p);}
   o.est=est||(p&&p.est)||null; o.imc=imc(o.peso,o.est);
+  if(o.bas!=null){const d=datosCc();o.edc=edadCorporal(o.bas,o.peso||d.peso,o.est,p&&p.sexo);}
   await DB.put('signos',o);S.signos.push(o);
-  ['sPeso','sGlu','sNota'].forEach(i=>$(i).value='');$('sPaOn').checked=false;ponerRuedas();$('sFecha').value=ahoraLocal();$('sImcPrev').textContent='';
+  ['sPeso','sGlu','sNota'].forEach(i=>$(i).value='');$('sPaOn').checked=false;$('sCcOn').checked=false;ponerRuedas();$('sFecha').value=ahoraLocal();$('sImcPrev').textContent='';
   renderTodo();toast('Medición guardada');
 };
 $('listaSignos').onclick=async e=>{const b=e.target.closest('[data-dels]');if(!b||!confirm('¿Borrar esta medición?'))return;await DB.del('signos',b.dataset.dels);S.signos=S.signos.filter(z=>z.id!==b.dataset.dels);renderTodo();};
