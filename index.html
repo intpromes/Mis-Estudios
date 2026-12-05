@@ -59,6 +59,20 @@ pre{white-space:pre-wrap;font-size:11px;background:#f3f4f6;padding:8px;border-ra
 .list .it.est{flex-direction:column;align-items:stretch}
 .acc{display:flex;gap:6px;flex-wrap:wrap}
 #printArea{display:none}
+.chk{display:flex;align-items:center;gap:8px;color:var(--tx);font-size:14px;margin:4px 0 8px}
+.chk input{width:20px;height:20px;margin:0;accent-color:var(--pri)}
+.wheels{display:flex;gap:6px;align-items:flex-end;margin-bottom:4px}
+.wheel{flex:1;text-align:center}
+.wheel .lbl{font-size:12px;color:var(--mut);margin-bottom:4px}
+.wsep{font-size:24px;color:var(--mut);padding-bottom:82px}
+.ww{position:relative}
+.ww::after{content:'';position:absolute;left:4px;right:4px;top:80px;height:40px;border-top:2px solid var(--pri);border-bottom:2px solid var(--pri);pointer-events:none;border-radius:4px}
+.wv{height:200px;overflow-y:scroll;scroll-snap-type:y mandatory;background:#f9fafb;border-radius:10px;scrollbar-width:none;-webkit-mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent);mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent);overscroll-behavior:contain;touch-action:pan-y}
+.wv::-webkit-scrollbar{display:none}
+.wv .it{height:40px;line-height:40px;scroll-snap-align:center;font-size:20px;color:var(--mut);user-select:none}
+.wv .it.sel{color:var(--tx);font-weight:700;font-size:26px}
+.wv .pad{height:80px}
+.wheels.off .wv{opacity:.35}
 #mTxt{user-select:text;-webkit-user-select:text}
 @media print{body{padding:0;background:#fff}body>*:not(#printArea){display:none!important}#printArea{display:block}#printArea img{width:100%;display:block;break-after:page;page-break-after:always}#printArea img:last-child{break-after:auto;page-break-after:auto}}
 @page{margin:0}
@@ -104,11 +118,15 @@ pre{white-space:pre-wrap;font-size:11px;background:#f3f4f6;padding:8px;border-ra
         <label>Peso (kg)<input type="number" step="0.1" inputmode="decimal" id="sPeso"></label>
         <label>Estatura (cm)<input type="number" step="0.5" inputmode="decimal" id="sEst"></label>
       </div>
-      <div class="row">
-        <label>Sistólica<input type="number" inputmode="numeric" id="sSis" placeholder="120"></label>
-        <label>Diastólica<input type="number" inputmode="numeric" id="sDia" placeholder="80"></label>
-        <label>Pulso<input type="number" inputmode="numeric" id="sPul"></label>
+      <label class="chk"><input type="checkbox" id="sPaOn"> Registrar presión y pulso</label>
+      <div class="wheels off" id="ruedas">
+        <div class="wheel"><div class="lbl">Sistólica</div><div class="ww"><div class="wv" id="wSis"></div></div></div>
+        <div class="wsep">/</div>
+        <div class="wheel"><div class="lbl">Diastólica</div><div class="ww"><div class="wv" id="wDia"></div></div></div>
+        <div class="wheel"><div class="lbl">Pulso</div><div class="ww"><div class="wv" id="wPul"></div></div></div>
       </div>
+      <div class="mut" id="sPaPrev" style="margin:6px 0 10px;text-align:center"></div>
+      <input type="hidden" id="sSis"><input type="hidden" id="sDia"><input type="hidden" id="sPul">
       <label>Glucosa capilar (mg/dL, opcional)<input type="number" inputmode="decimal" id="sGlu"></label>
       <label>Notas<input id="sNota" placeholder="en ayunas, después de comer…"></label>
       <div class="mut" id="sImcPrev" style="margin-bottom:10px"></div>
@@ -143,7 +161,7 @@ pre{white-space:pre-wrap;font-size:11px;background:#f3f4f6;padding:8px;border-ra
       </div>
     </div>
     <div class="card"><h2 style="margin-top:0">Contraseñas de PDF</h2><p class="mut">Las contraseñas de tus PDFs se guardan en este teléfono para no pedírtelas cada vez.</p><button class="sec" id="btnOlvidar">Olvidar contraseñas guardadas</button></div>
-    <div class="card mut">Mis Estudios v1.4 · Esta app no da diagnósticos; comenta tus resultados con tu médico.</div>
+    <div class="card mut">Mis Estudios v1.5 · Esta app no da diagnósticos; comenta tus resultados con tu médico.</div>
   </section>
 </main>
 
@@ -498,7 +516,7 @@ function dibujar(cv,d){
 function renderTodo(){renderPerfiles();renderResumen();renderEstudios();renderSignos();if($('v-graficas').classList.contains('on'))renderGraficas();}
 
 /* ================= Navegación ================= */
-function ir(v){document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='graficas')renderGraficas();window.scrollTo(0,0);}
+function ir(v){if(v==='signos')setTimeout(ponerRuedas,0);document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));if(v==='graficas')renderGraficas();window.scrollTo(0,0);}
 $('nav').onclick=e=>{const b=e.target.closest('button');if(b)ir(b.dataset.v);};
 $('rLabs').onclick=e=>{if(e.target.id==='btnTodos'){S.verTodos=!S.verTodos;renderResumen();return;}const t=e.target.closest('[data-graf]');if(!t)return;ir('graficas');$('gSel').value=t.dataset.graf;renderGraficas();};
 $('gSel').onchange=renderGraficas;
@@ -580,11 +598,40 @@ async function imprimirPdf(x){
 }
 window.addEventListener('afterprint',()=>{$('printArea').innerHTML='';});
 
+/* ================= Ruedas de presión y pulso ================= */
+const RUEDAS={};
+function crearRueda(id,min,max){
+  const el=$(id),R={el,min,max,v:min};let t=null,prog=false;
+  el.innerHTML='<div class="pad"></div>'+Array.from({length:max-min+1},(_,i)=>`<div class="it">${min+i}</div>`).join('')+'<div class="pad"></div>';
+  const items=el.querySelectorAll('.it');
+  const marcar=()=>{const i=Math.max(0,Math.min(max-min,Math.round(el.scrollTop/40)));items.forEach((d,j)=>d.classList.toggle('sel',j===i));R.v=min+i;};
+  R.poner=v=>{v=Math.max(min,Math.min(max,v));prog=true;el.scrollTop=(v-min)*40;marcar();setTimeout(()=>prog=false,120);};
+  const tocar=()=>{if(!$('sPaOn').checked){$('sPaOn').checked=true;}};
+  ['touchstart','pointerdown','wheel'].forEach(ev=>el.addEventListener(ev,tocar,{passive:true}));
+  el.addEventListener('scroll',()=>{marcar();clearTimeout(t);t=setTimeout(()=>{marcar();if(!prog)actualizarPa();},80);},{passive:true});
+  el.addEventListener('click',e=>{const it=e.target.closest('.it');if(!it)return;tocar();el.scrollTo({top:[...items].indexOf(it)*40,behavior:'smooth'});});
+  RUEDAS[id]=R;return R;
+}
+crearRueda('wSis',70,250);crearRueda('wDia',40,150);crearRueda('wPul',30,200);
+function ponerRuedas(){
+  const u=misSignos().find(s=>s.sis&&s.dia), up=misSignos().find(s=>s.pul);
+  RUEDAS.wSis.poner(u?u.sis:120);RUEDAS.wDia.poner(u?u.dia:80);RUEDAS.wPul.poner(up?up.pul:72);actualizarPa();
+}
+function actualizarPa(){
+  const on=$('sPaOn').checked;$('ruedas').classList.toggle('off',!on);
+  const sis=RUEDAS.wSis.v,dia=RUEDAS.wDia.v,pul=RUEDAS.wPul.v;
+  $('sSis').value=on?sis:'';$('sDia').value=on?dia:'';$('sPul').value=on?pul:'';
+  if(!on){$('sPaPrev').textContent='Desliza las ruedas para elegir tus valores';return;}
+  const[c,st]=paCat(sis,dia);$('sPaPrev').innerHTML=`<b>${sis}/${dia}</b> mmHg · pulso ${pul} · <span class="tag ${st}">${c}</span>`;
+}
+$('sPaOn').onchange=actualizarPa;
+
 /* ================= Signos vitales ================= */
 function ahoraLocal(){const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16);}
 function prevImc(){const v=imc(+$('sPeso').value,+$('sEst').value);if(!v){$('sImcPrev').textContent='';return;}const[c]=imcCat(v);$('sImcPrev').textContent=`IMC: ${v.toFixed(1)} · ${c}`;}
 $('sPeso').oninput=prevImc;$('sEst').oninput=prevImc;
 $('btnSigno').onclick=async()=>{
+  actualizarPa();
   const num=id=>{const v=$(id).value;return v===''?null:+v;};
   const o={id:uid(),perfil:S.perfil,fecha:$('sFecha').value||ahoraLocal(),peso:num('sPeso'),sis:num('sSis'),dia:num('sDia'),pul:num('sPul'),glu:num('sGlu'),nota:$('sNota').value.trim()};
   const est=num('sEst');
@@ -593,7 +640,7 @@ $('btnSigno').onclick=async()=>{
   const p=perfilAct(); if(est&&p&&p.est!==est){p.est=est;await DB.put('perfiles',p);}
   o.est=est||(p&&p.est)||null; o.imc=imc(o.peso,o.est);
   await DB.put('signos',o);S.signos.push(o);
-  ['sPeso','sSis','sDia','sPul','sGlu','sNota'].forEach(i=>$(i).value='');$('sFecha').value=ahoraLocal();$('sImcPrev').textContent='';
+  ['sPeso','sGlu','sNota'].forEach(i=>$(i).value='');$('sPaOn').checked=false;ponerRuedas();$('sFecha').value=ahoraLocal();$('sImcPrev').textContent='';
   renderTodo();toast('Medición guardada');
 };
 $('listaSignos').onclick=async e=>{const b=e.target.closest('[data-dels]');if(!b||!confirm('¿Borrar esta medición?'))return;await DB.del('signos',b.dataset.dels);S.signos=S.signos.filter(z=>z.id!==b.dataset.dels);renderTodo();};

@@ -1,5 +1,5 @@
 // Mis Estudios - service worker (funciona sin internet después de la primera carga)
-const CACHE = 'misestudios-v5';
+const CACHE = 'misestudios-v6';
 const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
 const ARCHIVOS = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png',
   PDFJS + 'pdf.min.js', PDFJS + 'pdf.worker.min.js'];
